@@ -55,13 +55,7 @@ Transform tasks into verifiable goals:
 - "Fix the bug" → "Write a test that reproduces it, then make it pass"
 - "Refactor X" → "Ensure tests pass before and after"
 
-For multi-step tasks, state a brief plan:
-
-```md
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
+For multi-step tasks, name the check that will verify each step.
 
 Choose validation appropriate to the change. Add regression tests for behavior changes when useful; use configuration parsing, documentation checks, or targeted smoke checks for non-code changes. Do not omit required project checks.
 
