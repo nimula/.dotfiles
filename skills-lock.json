@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "shell": {
+      "source": "pproenca/dot-skills",
+      "sourceType": "github",
+      "skillPath": "skills/.experimental/shell/SKILL.md",
+      "computedHash": "aec0cec9d04d4b969eba0255822bccae96512adb3aa6f80e90adf5884f60f5a8"
+    },
+    "shellcheck": {
+      "source": "rshade/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/shellcheck/SKILL.md",
+      "computedHash": "487531cd2ab822a07a63bda6e6da549bb5fa18349324310c2424af874b6146a8"
+    }
+  }
+}
