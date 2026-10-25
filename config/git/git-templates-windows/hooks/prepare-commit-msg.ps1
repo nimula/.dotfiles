@@ -216,7 +216,6 @@ List 1-6 short, concrete implementation changes. Do not repeat the subject or in
     if (($priorMessage -split '\r?\n', 2)[0] -cmatch '^[A-Za-z][A-Za-z0-9-]*(?:\([^)]+\))?!: ') { $breakingMarker = "!" }
   }
   $subject = if ($scope) { $type + "(" + $scope + ")" + $breakingMarker + ": " + $description } else { $type + $breakingMarker + ": " + $description }
-  if ($subject.Length -gt 80) { Fail-Or-Skip "Generated commit subject exceeds 80 characters." }
   $body = @()
   foreach ($change in @($message.changes) | Select-Object -First 6) {
     $line = ([string]$change) -replace '[\r\n]+', ' ' -replace '^[-*] +', ''
@@ -225,11 +224,11 @@ List 1-6 short, concrete implementation changes. Do not repeat the subject or in
   $existing = ""
   $footers = ""
   if ($regenerateCommit) {
-    $priorLines = $priorMessage -split '\r?\n'
-    for ($i = 2; $i -lt $priorLines.Count; $i++) {
-      if ([string]::IsNullOrWhiteSpace($priorLines[$i - 1]) -and
-          $priorLines[$i] -cmatch '^(?:BREAKING CHANGE|[A-Za-z0-9][A-Za-z0-9-]*)(?:: | #)') {
-        $footers = ($priorLines[$i..($priorLines.Count - 1)] -join [Environment]::NewLine).TrimEnd([char[]]@([char]13, [char]10))
+    $messageLines = [IO.File]::ReadAllText($CommitMessageFile) -split '\r?\n'
+    for ($i = 2; $i -lt $messageLines.Count; $i++) {
+      if ([string]::IsNullOrWhiteSpace($messageLines[$i - 1]) -and
+          $messageLines[$i] -cmatch '^(?:BREAKING CHANGE|[A-Za-z0-9][A-Za-z0-9-]*)(?:: | #)') {
+        $footers = ($messageLines[$i..($messageLines.Count - 1)] -join [Environment]::NewLine).TrimEnd([char[]]@([char]13, [char]10))
         break
       }
     }

@@ -773,10 +773,6 @@ else
   SUBJECT="$TYPE$BREAKING_MARKER: $DESCRIPTION"
 fi
 
-if (( ${#SUBJECT} > 80 )); then
-  fail_or_skip "Generated commit subject exceeds 80 characters."
-fi
-
 # -----------------------------------------------------------------------------
 # Build body
 # -----------------------------------------------------------------------------
@@ -808,7 +804,7 @@ done < <(
 EXISTING_MSG=""
 FOOTERS=""
 if $REGENERATE_COMMIT; then
-  FOOTERS="$(printf '%s\n' "$PRIOR_MESSAGE" | awk '
+  FOOTERS="$(awk '
     function is_footer(line) {
       return line ~ /^(BREAKING CHANGE|[A-Za-z0-9][A-Za-z0-9-]*)(: | #)/
     }
@@ -821,7 +817,7 @@ if $REGENERATE_COMMIT; then
         }
       }
     }
-  ')" || fail_or_skip "Unable to read existing commit footers."
+  ' "$COMMIT_MSG_FILE")" || fail_or_skip "Unable to read existing commit footers."
 else
   EXISTING_MSG="$(cat -- "$COMMIT_MSG_FILE")"
 fi
