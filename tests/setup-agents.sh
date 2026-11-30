@@ -68,6 +68,66 @@ run_setup mixed
 test -f "$TEST_ROOT/mixed/.agents/skills/second/SKILL.md"
 echo 'PASS repository-only entry resets requested paths'
 
+expect_failure() {
+  local name="$1" pattern="$2"
+  if run_setup "$name" > "$TEST_ROOT/$name.log" 2>&1; then
+    echo "FAIL $name unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -Fq "$pattern" "$TEST_ROOT/$name.log" || { cat "$TEST_ROOT/$name.log" >&2; exit 1; }
+}
+
+printf 'https://github.com/test/skills.git|first\n' > "$TEST_ROOT/config/agents/skills.list"
+
+# A same-named directory without a lock entry is user-owned and must survive.
+mkdir -p "$TEST_ROOT/handmade/.agents/skills/first"
+printf 'mine\n' > "$TEST_ROOT/handmade/.agents/skills/first/SKILL.md"
+printf 'notes\n' > "$TEST_ROOT/handmade/.agents/skills/first/notes.md"
+expect_failure handmade "$TEST_ROOT/handmade/.agents/skills/first"
+grep -qx mine "$TEST_ROOT/handmade/.agents/skills/first/SKILL.md"
+test -f "$TEST_ROOT/handmade/.agents/skills/first/notes.md"
+echo 'PASS unrecorded same-named skill is kept'
+
+# A lock path that is not a regular file fails before anything is installed.
+mkdir -p "$TEST_ROOT/lockdir/.agents/.skill-lock.json"
+expect_failure lockdir 'not a regular file'
+test ! -e "$TEST_ROOT/lockdir/.agents/skills/first"
+echo 'PASS non-file lock path is rejected'
+
+# An upstream chmod +x alone must reach the installed copy.
+printf '#!/bin/sh\n' > "$TEST_ROOT/source/first/run.sh"
+commit_source() {
+  "$TEST_GIT" -C "$TEST_ROOT/source" add .
+  "$TEST_GIT" -C "$TEST_ROOT/source" -c user.name=Test -c user.email=test@example.invalid \
+    -c core.hooksPath=/dev/null commit -qm "$1"
+}
+commit_source script
+run_setup modes > /dev/null
+test ! -x "$TEST_ROOT/modes/.agents/skills/first/run.sh"
+chmod +x "$TEST_ROOT/source/first/run.sh"
+commit_source chmod
+run_setup modes > /dev/null
+test -x "$TEST_ROOT/modes/.agents/skills/first/run.sh"
+echo 'PASS mode-only upstream change updates the installed skill'
+
+# Concurrent installs of different skills keep both lock entries.
+mkdir -p "$TEST_ROOT/other"
+cp -R "$TEST_ROOT/scripts" "$TEST_ROOT/config" "$TEST_ROOT/bin" "$TEST_ROOT/other/"
+printf 'https://github.com/test/skills.git|nested/second/SKILL.md\n' \
+  > "$TEST_ROOT/other/config/agents/skills.list"
+for attempt in 1 2 3 4 5; do
+  home="$TEST_ROOT/concurrent-$attempt"
+  for root in "$TEST_ROOT" "$TEST_ROOT/other"; do
+    env HOME="$home" CODEX_HOME="$root/codex-$attempt" PATH="$TEST_ROOT/shims:$PATH" \
+      DRY_RUN=false VERBOSE=false DEBUG=false \
+      "$BASH" "$root/scripts/setup-agents.sh" > /dev/null &
+  done
+  wait
+  test "$(yq -r '.skills | length' "$home/.agents/.skill-lock.json")" = 2
+  test ! -e "$home/.agents/.skill-lock.json.lockd"
+done
+echo 'PASS concurrent installs keep every lock entry'
+
 mkdir -p "$TEST_ROOT/empty-source"
 export TEST_SOURCE="$TEST_ROOT/empty-source"
 "$TEST_GIT" -C "$TEST_SOURCE" init -q

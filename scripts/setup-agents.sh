@@ -223,6 +223,11 @@ function update_agent_skill_lock() (
   mv "$temp_file" "$lock_file"
 )
 
+# diff ignores file modes, so list executable files and symlinks separately.
+function list_agent_skill_modes() {
+  (cd "$1" && find . \( -type f -perm -u+x -o -type l \) -print | LC_ALL=C sort)
+}
+
 # Stage and validate one skill, then install or update it with rollback support.
 function sync_agent_skill() (
   local repo_dir="$1"
@@ -255,6 +260,8 @@ function sync_agent_skill() (
   local lock_changed=false
   local activated=false
   local committed=false
+  local install_lock_dir=""
+  local wait_count=0
 
   if [ "$skill_path" = "SKILL.md" ]; then
     skill_folder="."
@@ -286,6 +293,9 @@ function sync_agent_skill() (
     fi
     if [ "$committed" = true ] && [ -n "$backup_dir" ] && [ -d "$backup_dir" ]; then
       rm -rf "$backup_dir"
+    fi
+    if [ -n "$install_lock_dir" ]; then
+      rm -rf "$install_lock_dir"
     fi
     return "$status"
   }
@@ -342,6 +352,25 @@ function sync_agent_skill() (
 
   skill_folder_hash=$(compute_agent_skill_tree_hash "$repo_dir" "$skill_path") || return 1
 
+  if { [ -e "$lock_file" ] || [ -L "$lock_file" ]; } && [ ! -f "$lock_file" ]; then
+    print_error "Agent skill lock is not a regular file: $lock_file"
+    return 1
+  fi
+
+  # Serialize the ownership check, directory swap, and lock rewrite across
+  # concurrent installs; mkdir is atomic and available in macOS Bash 3.2.
+  if [ "$DRY_RUN" != true ]; then
+    until mkdir "${lock_file}.lockd" 2>/dev/null; do
+      wait_count=$((wait_count + 1))
+      if [ "$wait_count" -ge 600 ]; then
+        print_error "Timed out waiting for agent skill install lock: ${lock_file}.lockd"
+        return 1
+      fi
+      sleep 0.1
+    done
+    install_lock_dir="${lock_file}.lockd"
+  fi
+
   # The lock identifies ownership and prevents same-named skills from colliding.
   if [ -f "$lock_file" ]; then
     if ! "$yq_bin" eval '.' "$lock_file" >/dev/null; then
@@ -370,16 +399,27 @@ function sync_agent_skill() (
     content_changed=true
   else
     if diff -qr "$stage_dir" "$target_dir" >/dev/null 2>&1; then
-      action=current
+      diff_status=0
     else
       diff_status=$?
-      if [ "$diff_status" -ne 1 ]; then
-        print_error "Failed to compare agent skill $skill_name with its installed version."
-        return 1
-      fi
+    fi
+    if [ "$diff_status" -gt 1 ]; then
+      print_error "Failed to compare agent skill $skill_name with its installed version."
+      return 1
+    fi
+    if [ "$diff_status" -eq 0 ] &&
+      [ "$(list_agent_skill_modes "$stage_dir")" = "$(list_agent_skill_modes "$target_dir")" ]; then
+      action=current
+    else
       action=update
       content_changed=true
     fi
+  fi
+
+  # Without a lock entry the directory may be hand-written; never replace it.
+  if [ "$action" = update ] && [ -z "$lock_source" ]; then
+    print_error "Agent skill $skill_name exists without an install record and differs from $source: $target_dir"
+    return 1
   fi
 
   if [ "$lock_source" != "$source" ] ||
