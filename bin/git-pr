@@ -122,6 +122,25 @@ function run() {
   fi
 }
 
+# Print the last KEY=value from an env file without executing it.
+# Mirrors read_config_value in the prepare-commit-msg hook.
+function read_env_value() {
+  local file="$1" key="$2" line value result=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=(.*)$" ]]; then
+      value="${match[2]}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+      if [[ "$value" =~ '^"(.*)"$' || "$value" =~ "^'(.*)'$" ]]; then
+        value="${match[1]}"
+      fi
+      result="$value"
+    fi
+  done < "$file"
+  print -r -- "$result"
+}
+
 # MARK: CLI Tool Check
 function check_cli_tool() {
   case "$CLI_TOOL" in
@@ -132,22 +151,19 @@ function check_cli_tool() {
         exit 1
       fi
       if ! gh auth status &> /dev/null; then
-        print_info "Please log in to GitHub:"
-        gh auth login
+        if [[ "$DRY_RUN" = true ]]; then
+          print_warning "Not logged in to GitHub; dry run skips gh auth login"
+        else
+          print_info "Please log in to GitHub:"
+          gh auth login
+        fi
       fi
       PR_CLI=(gh pr)
       ;;
     az)
-      if ! command -v az &> /dev/null; then
-        print_error "Azure CLI (az) is not installed"
-        print_default "Please install Azure CLI: https://learn.microsoft.com/cli/azure/install-azure-cli"
-        exit 1
-      fi
-      if ! az account show &> /dev/null; then
-        print_info "Please log in to Azure:"
-        az login
-      fi
-      PR_CLI=(az repos pr)
+      # Azure DevOps uses different create/view/edit arguments; fail before any push.
+      print_error "Azure DevOps (az) is not supported yet"
+      exit 1
       ;;
     *)
       print_error "Unsupported CLI: $CLI_TOOL"
@@ -169,16 +185,20 @@ function environment_check() {
   # Try to read local config file
   if [ -f ".pr-labels" ]; then
     # Read custom label configuration
-    mapfile -t LABEL_CONFIG < ".pr-labels"
+    LABEL_CONFIG=("${(@f)$(<.pr-labels)}")
   else
     LABEL_CONFIG=("${DEFAULT_LABEL_CONFIG[@]}")
   fi
 
-  # Load .env if present
-  if [[ -f .env ]]; then
-    set -o allexport
-    source .env
-    set +o allexport
+  # A dry run must not send repository data to the API.
+  if [[ "$DRY_RUN" = true ]]; then
+    HAS_AI=false
+    return 0
+  fi
+
+  # The repository .env is only allowed to provide OPENAI_API_KEY; never source it.
+  if [ -z "${OPENAI_API_KEY:-}" ] && [[ -f .env ]]; then
+    OPENAI_API_KEY=$(read_env_value .env OPENAI_API_KEY)
   fi
 
   # If OPENAI_API_KEY is not set, try to get from pass
@@ -312,52 +332,6 @@ EOP
   echo "$RESPONSE"
 }
 
-# MARK: Generate PR Title with Dummy Data
-# This function simulates the AI response for testing purposes
-function generate_pr_title_with_dummy() {
-  read -r -d "" RESPONSE << EOP || true
-{
-  "id": "chatcmpl-BmZt7jlBimwrFitsI1LsfsZNVBRmo",
-  "object": "chat.completion",
-  "created": 1750917397,
-  "model": "gpt-4.1-2025-04-14",
-  "choices": [
-    {
-      "index": 0,
-      "message": {
-        "role": "assistant",
-        "content": "feat: add setuptools-scm versioning and improve UI layout",
-        "refusal": null,
-        "annotations": []
-      },
-      "logprobs": null,
-      "finish_reason": "stop"
-    }
-  ],
-  "usage": {
-    "prompt_tokens": 275,
-    "completion_tokens": 12,
-    "total_tokens": 287,
-    "prompt_tokens_details": {
-      "cached_tokens": 0,
-      "audio_tokens": 0
-    },
-    "completion_tokens_details": {
-      "reasoning_tokens": 0,
-      "audio_tokens": 0,
-      "accepted_prediction_tokens": 0,
-      "rejected_prediction_tokens": 0
-    }
-  },
-  "service_tier": "default",
-  "system_fingerprint": "fp_51e1070cf2"
-}
-
-200
-EOP
-  echo "$RESPONSE"
-}
-
 # MARK: Edit Message Function
 function edit_message() {
   local temp_file=$(mktemp /tmp/edit_msg.XXXXXX)
@@ -449,7 +423,6 @@ function create_pr() {
 
     # Use function to generate PR title
     RESPONSE=$(generate_pr_title_with_ai "$CURRENT_BRANCH" "$COMMITS")
-    # RESPONSE=$(generate_pr_title_with_dummy "$CURRENT_BRANCH" "$COMMITS")
 
     HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
     HTTP_STATUS=$(echo "$RESPONSE" | tail -n1)
@@ -539,7 +512,8 @@ EOP
 
   # MARK: Generate PR Label
   # Try to extract label type from branch name or commit
-  PR_LABEL="${LABEL_CONFIG[3]#*:}"  # Use feature type as default
+  # Default to the feat mapping; custom .pr-labels may not define one.
+  PR_LABEL="${${(M)LABEL_CONFIG[@]:#feat:*}#*:}"
 
   for label_mapping in "${LABEL_CONFIG[@]}"; do
     type="${label_mapping%%:*}"
@@ -657,6 +631,11 @@ function update_pr_summary() {
     { print }
   ')
 
+  if [[ -z "${gemini_review//[[:space:]]/}" ]]; then
+    print_error "Gemini summary has no recognizable section; PR description left unchanged"
+    exit 1
+  fi
+
   print_default "Gemini Review Content:"
   echo "$gemini_review" | sed 's/^/  /' | head -n 5
 
@@ -698,17 +677,8 @@ function remote_url() {
   git remote get-url "$1"
 }
 
-# Remote hostname, used for setting GH_HOST.
-function remote_host() {
-  git remote get-url ${1:?} | sed -e 's/^git@//' -e 's|https://||' -e 's/:.*//' -e 's|/.*||'
-}
-
 function remote_org() {
   git remote get-url $1 | awk -F ':|/' '{if ($NF) {print $(NF-1)} else {print $(NF-2)}}'
-}
-
-function remote_repo() {
-  git remote get-url $1 | sed -e 's|/$||' -e 's|.*/||' -e 's/.git$//'
 }
 
 function get_pr_number() {
