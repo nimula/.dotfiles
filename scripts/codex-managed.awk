@@ -121,6 +121,12 @@ END {
         } else if (starts || ends) {
             print "manual review" > ENVIRON["DOTFILES_WARNING"]
             close(ENVIRON["DOTFILES_WARNING"])
+            # An earlier run already added this exact block; do not add another.
+            for (n = 1; n <= NR; n++) content = content raw[n] "\n"
+            if (index(content, block)) {
+                for (n = 1; n <= NR; n++) original(n)
+                exit
+            }
         }
         for (n = 1; n <= prefix; n++) printf "%s\n", raw[n]
         printf "%s%s", newline, block

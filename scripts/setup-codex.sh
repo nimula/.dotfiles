@@ -105,6 +105,15 @@ for name in "${files[@]}"; do
   inspect "$codex_home/$name" file
 done
 
+# Destinations linked to one file would silently overwrite each other.
+for ((i = 0; i < ${#files[@]}; i++)); do
+  for ((j = i + 1; j < ${#files[@]}; j++)); do
+    if [ -e "$codex_home/${files[i]}" ] && [ "$codex_home/${files[i]}" -ef "$codex_home/${files[j]}" ]; then
+      fail "These destinations point to the same file: $codex_home/${files[i]} $codex_home/${files[j]}"
+    fi
+  done
+done
+
 # Read existing user content; absent files start with empty content.
 for name in AGENTS.md config.toml; do
   if [ -f "$codex_home/$name" ]; then

@@ -105,8 +105,24 @@ for kind in missing-end missing-start duplicate reversed embedded; do
   cmp "$test_root/original" "$test_root/preserved"
   grep -q 'duplicate old instructions' "$test_root/output"
   grep -q 'Policy text' "$destination/AGENTS.md"
+  starts=$(grep -c 'dotfiles:agents:start' "$destination/AGENTS.md")
+  run
+  run
+  test "$(grep -c 'dotfiles:agents:start' "$destination/AGENTS.md")" = "$starts"
+  grep -q 'duplicate old instructions' "$test_root/output"
 done
-pass 'all ambiguous marker cases preserve original text, warn and complete installation'
+pass 'all ambiguous marker cases preserve original text, warn, complete installation and do not grow on rerun'
+
+fixture shared-target
+mkdir -p "$destination/agents"
+printf 'model = "user"\n' > "$test_root/shared.toml"
+ln -s "$test_root/shared.toml" "$destination/config.toml"
+ln -s "$test_root/shared.toml" "$destination/agents/explorer.toml"
+reject
+grep -q 'point to the same file' "$test_root/output"
+test "$(cat "$test_root/shared.toml")" = 'model = "user"'
+test ! -e "$destination/AGENTS.md"
+pass 'destinations sharing one file are rejected before writing'
 
 fixture inline
 mkdir -p "$destination"
