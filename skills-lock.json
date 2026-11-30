@@ -1,17 +1,19 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "shell": {
       "source": "pproenca/dot-skills",
       "sourceType": "github",
       "skillPath": "skills/.experimental/shell/SKILL.md",
-      "computedHash": "aec0cec9d04d4b969eba0255822bccae96512adb3aa6f80e90adf5884f60f5a8"
+      "computedHash": "00fdb46aa5d83b149cebe80325a7846ee9d242f27aae642b213475e7e6856e1f",
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3"
     },
     "shellcheck": {
       "source": "rshade/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/shellcheck/SKILL.md",
-      "computedHash": "487531cd2ab822a07a63bda6e6da549bb5fa18349324310c2424af874b6146a8"
+      "computedHash": "d4f1512bded6b4dcd5ba81562662f34accdf515691c9449638f64bd06327ce57",
+      "commit": "3518bc1217d076042f8bb7fb6202597080d00325"
     }
   }
 }
