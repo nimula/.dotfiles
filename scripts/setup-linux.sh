@@ -45,14 +45,6 @@ function setup_container_yq() {
   fi
 }
 
-function install_cli() {
-  # A shell reading an empty stream can succeed after curl has failed.
-  if ! run bash -o pipefail -c "$2"; then
-    print_error "Failed to install $1." >&2
-    return 1
-  fi
-}
-
 function install_cli_tools() {
   install_cli RTK 'curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh'
   install_cli Codex 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'

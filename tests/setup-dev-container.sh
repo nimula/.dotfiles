@@ -252,7 +252,8 @@ printf 'PASS legacy Linux still schedules packages, CLI tools, and TPM\n'
 
 prepare_case preview
 ln -s "$test_root/zsh" "$case_bin/zsh"
-run_setup scripts/setup.sh -cd
+run_setup install.sh -cd
+grep -Fq "+ git -C $checkout pull" "$test_root/output"
 grep -Fq 'Would set up Codex agents and sync skills.' "$test_root/output"
 grep -Fq 'zimfw.zsh' "$test_root/output"
 test ! -s "$log"

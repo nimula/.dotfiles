@@ -17,7 +17,9 @@ fi
 
 if ! type brew >/dev/null 2>/dev/null; then
   print_default "Homebrew not found. Installing Homebrew..."
-  run /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  # Fetch inside install_cli so a preview never downloads the installer.
+  install_cli Homebrew \
+    'script=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) && /bin/bash -c "$script"'
   if [ "$DRY_RUN" = false ]; then
     load_homebrew_environment
   fi
@@ -28,5 +30,5 @@ run brew update
 print_default "Install packages with Homebrew..."
 run brew bundle install --file "${CONFIG_DIR}/homebrew/Brewfile"
 
-# Install standalone codex.
-run bash -c "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"
+install_cli Codex 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'
+install_cli Herdr 'curl -fsSL https://herdr.dev/install.sh | sh'

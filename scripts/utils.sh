@@ -62,6 +62,14 @@ function download_file() (
     run mv -f "$temp_file" "$destination"
 )
 
+function install_cli() {
+  # A shell reading an empty stream can succeed after curl has failed.
+  if ! run bash -o pipefail -c "$2"; then
+    print_error "Failed to install $1." >&2
+    return 1
+  fi
+}
+
 function load_homebrew_environment() {
   local brew_path
   local shellenv
