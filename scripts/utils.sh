@@ -48,6 +48,20 @@ function run() {
   fi
 }
 
+# Download beside the target and only publish the file on success.
+function download_file() (
+  local url="$1" destination="$2" mode="$3" temp_file
+  if [ "$DRY_RUN" = true ]; then
+    print_default "+ download $url to $destination"
+    return 0
+  fi
+  temp_file=$(mktemp "${destination}.XXXXXX") || return 1
+  trap 'rm -f "$temp_file"' EXIT
+  run curl -fsSL "$url" -o "$temp_file" &&
+    run chmod "$mode" "$temp_file" &&
+    run mv -f "$temp_file" "$destination"
+)
+
 function load_homebrew_environment() {
   local brew_path
   local shellenv
@@ -72,6 +86,9 @@ function print_help() {
 Usage: $(basename "$0") [options]
 
 Options:
+  -c, --dev-container
+         Install Linux CLI tools and agents without system packages.
+         Set up Zim when zsh is available.
   -d     Dry-run mode (print commands without executing)
   -s     Skip package installation
   -v     Verbose output

@@ -20,6 +20,40 @@ Skip packages installation
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/nimula/.dotfiles/master/install.sh)" -- -s -v
 ```
 
+### Linux Dev Containers
+
+Run the installer as the container's development user with `-c` or
+`--dev-container`:
+
+```shell
+bash install.sh -c
+```
+
+This installs RTK, Codex CLI, and Herdr in `~/.local/bin` and sets up the Codex
+configuration, custom agents, and skills. If `zsh` is on `PATH`, it also links
+the Zsh configuration and installs Zim and its modules. It leaves the login
+shell alone and does not run `apt-get`, `yum`, or `sudo`. Use `-cs` to skip the
+three CLI installers and still set up agents and Zim when available.
+
+If the dotfiles checkout is the Dev Container workspace root, run its setup
+script directly to use that checkout:
+
+```json
+{
+  "postCreateCommand": "bash scripts/setup.sh -c"
+}
+```
+
+The base image needs Bash, Git, curl, CA certificates, standard Unix tools
+(including `awk`, `tar`, and `od`), and `sha256sum` or `shasum`. The installer
+uses a compatible `mikefarah/yq` v4 already on `PATH` or configured through
+`DOTFILES_YQ`. If `yq` is missing, it downloads the Linux amd64 or arm64 binary
+to `~/.local/bin`. Include that directory in the development user's `PATH`
+for subsequent shells or container commands.
+
+To preview the install phases from an existing checkout without updating the
+clone or downloading tools or skills, run `bash scripts/setup.sh -cd`.
+
 ## Windows
 
 Git for Windows must be installed before running the Windows installer. The
@@ -150,8 +184,9 @@ The destination is `$CODEX_HOME` when set, otherwise `~/.codex`.
 Use `--codex-home PATH` or `--source-dir PATH` for a different destination or
 source. Dry-run builds the same temporary candidates without writing the
 destination. Normal Unix setup then runs the existing skills installer; that
-installer requires yq on PATH and network access to the repositories in
-`config/agents/skills.list`. Codex configuration setup itself needs no network.
+installer requires yq on PATH or at `DOTFILES_YQ`, and network access to the
+repositories in `config/agents/skills.list`. Codex configuration setup itself
+needs no network.
 
 The installer:
 

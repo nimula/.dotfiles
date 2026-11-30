@@ -5,6 +5,8 @@ source "$(dirname "$0")/utils.sh"
 set -Eeuo pipefail
 
 print_default "Setting up Agents..."
+# Use the same yq override for skill metadata and Codex config merging.
+yq_bin="${DOTFILES_YQ:-yq}"
 
 function setup_agent_configs() {
   local options=(
@@ -127,7 +129,7 @@ function read_agent_skill_name() (
     return 1
   fi
 
-  skill_name=$(yq -r '.name // ""' "$temp_file") || return 1
+  skill_name=$("$yq_bin" -r '.name // ""' "$temp_file") || return 1
   if [ -z "$skill_name" ]; then
     print_error "Agent skill name is missing: $skill_file"
     return 1
@@ -171,7 +173,7 @@ function update_agent_skill_lock() (
   trap 'rm -f "$temp_file"' EXIT
 
   if [ -f "$lock_file" ]; then
-    if ! yq eval '.' "$lock_file" >/dev/null; then
+    if ! "$yq_bin" eval '.' "$lock_file" >/dev/null; then
       print_error "Invalid agent skill lock file: $lock_file"
       return 1
     fi
@@ -181,8 +183,8 @@ function update_agent_skill_lock() (
   fi
 
   now=$(date -u '+%Y-%m-%dT%H:%M:%S.000Z') || return 1
-  installed_at=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].installedAt // ""' "$temp_file") || return 1
-  updated_at=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].updatedAt // ""' "$temp_file") || return 1
+  installed_at=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].installedAt // ""' "$temp_file") || return 1
+  updated_at=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].updatedAt // ""' "$temp_file") || return 1
   installed_at="${installed_at:-$now}"
   if [ "$content_changed" = true ] || [ -z "$updated_at" ]; then
     updated_at="$now"
@@ -196,7 +198,7 @@ function update_agent_skill_lock() (
     SKILL_FOLDER_HASH="$skill_folder_hash" \
     INSTALLED_AT="$installed_at" \
     UPDATED_AT="$updated_at" \
-    yq -i -o=json -I=2 '
+    "$yq_bin" -i -o=json -I=2 '
       .version = 3 |
       .skills = (.skills // {}) |
       .skills[strenv(SKILL_NAME)] = {
@@ -213,7 +215,7 @@ function update_agent_skill_lock() (
     return 1
   fi
 
-  if ! yq eval '.' "$temp_file" >/dev/null; then
+  if ! "$yq_bin" eval '.' "$temp_file" >/dev/null; then
     print_error "Failed to generate agent skill lock file."
     return 1
   fi
@@ -342,15 +344,15 @@ function sync_agent_skill() (
 
   # The lock identifies ownership and prevents same-named skills from colliding.
   if [ -f "$lock_file" ]; then
-    if ! yq eval '.' "$lock_file" >/dev/null; then
+    if ! "$yq_bin" eval '.' "$lock_file" >/dev/null; then
       print_error "Invalid agent skill lock file: $lock_file"
       return 1
     fi
-    lock_source=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].source // ""' "$lock_file") || return 1
-    lock_source_type=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].sourceType // ""' "$lock_file") || return 1
-    lock_source_url=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].sourceUrl // ""' "$lock_file") || return 1
-    lock_skill_path=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].skillPath // ""' "$lock_file") || return 1
-    lock_skill_folder_hash=$(SKILL_NAME="$skill_name" yq -r '.skills[strenv(SKILL_NAME)].skillFolderHash // ""' "$lock_file") || return 1
+    lock_source=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].source // ""' "$lock_file") || return 1
+    lock_source_type=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].sourceType // ""' "$lock_file") || return 1
+    lock_source_url=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].sourceUrl // ""' "$lock_file") || return 1
+    lock_skill_path=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].skillPath // ""' "$lock_file") || return 1
+    lock_skill_folder_hash=$(SKILL_NAME="$skill_name" "$yq_bin" -r '.skills[strenv(SKILL_NAME)].skillFolderHash // ""' "$lock_file") || return 1
   fi
 
   if [ -n "$lock_source" ] && [ "$lock_source" != "$source" ]; then
@@ -582,7 +584,7 @@ function install_agent_skills() {
   local repo_url
   local skill_paths=()
 
-  if ! command -v yq >/dev/null 2>&1; then
+  if ! command -v "$yq_bin" >/dev/null 2>&1; then
     print_error "yq is required to manage agent skill installations."
     return 1
   fi

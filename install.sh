@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Author : nimula+github@gmail.com
 #
+set -e
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.dotfiles}"
 
 if [ -d "$INSTALL_DIR" ]; then
@@ -11,4 +12,4 @@ else
   git clone --depth=1 https://github.com/nimula/.dotfiles.git "$INSTALL_DIR"
 fi
 
-bash "$INSTALL_DIR/scripts/setup.sh" $@
+exec bash "$INSTALL_DIR/scripts/setup.sh" "$@"

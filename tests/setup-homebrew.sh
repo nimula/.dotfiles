@@ -24,9 +24,15 @@ prepare_fixture() {
   printf '%s\n' '#!/usr/bin/env bash' 'echo Darwin' > "$case_root/bin/uname"
   printf '%s\n' \
     '#!/bin/bash' \
-    'cp "$TEST_FAKE_BREW" "$TEST_HOMEBREW_PREFIX/bin/brew"' \
-    'chmod +x "$TEST_HOMEBREW_PREFIX/bin/brew"' \
-    'printf "%s\n" curl >> "$TEST_CURL_LOG"' \
+    'case "$2" in' \
+    '  https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)' \
+    '    cp "$TEST_FAKE_BREW" "$TEST_HOMEBREW_PREFIX/bin/brew"' \
+    '    chmod +x "$TEST_HOMEBREW_PREFIX/bin/brew"' \
+    '    printf "%s\n" curl >> "$TEST_CURL_LOG"' \
+    '    ;;' \
+    '  https://chatgpt.com/codex/install.sh) ;;' \
+    '  *) exit 1 ;;' \
+    'esac' \
     'printf ":\n"' > "$case_root/bin/curl"
   printf '%s\n' \
     '#!/usr/bin/env bash' \

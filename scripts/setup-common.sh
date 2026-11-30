@@ -122,14 +122,18 @@ function setup_ssh_default_config() {
   fi
 }
 
+function setup_zsh_links() {
+  local zsh_dir="$1"
+  run ln -fnsv "$CONFIG_DIR/zsh/.zshrc" "$zsh_dir/"
+  run ln -fnsv "$CONFIG_DIR/zsh/.zprofile" "$zsh_dir/"
+  run ln -fnsv "$CONFIG_DIR/zsh/.zimrc" "$zsh_dir/"
+  # The Zsh configuration loads Powerlevel10k's settings from HOME.
+  run ln -fnsv "$CONFIG_DIR/zsh/.p10k.zsh" "$HOME/"
+}
+
 function setup_config_links() {
   print_default "Linked config files to home directory."
-  # Symlink zsh dotfiles.
-  run ln -fnsv "$CONFIG_DIR/zsh/.zshrc" "$HOME"
-  run ln -fnsv "$CONFIG_DIR/zsh/.zprofile" "$HOME"
-  run ln -fnsv "$CONFIG_DIR/zsh/.zimrc" "$HOME"
-  run ln -fnsv "$CONFIG_DIR/zsh/.p10k.zsh" "$HOME"
-
+  setup_zsh_links "$HOME"
   # Symlink other dotfiles.
   run ln -fnsv "$CONFIG_DIR/vim/.vimrc" "$HOME"
   run ln -fnsv "$CONFIG_DIR/vim" "$HOME/.vim"
@@ -162,7 +166,18 @@ function setup_bin_links() {
 }
 
 function install_zim() {
-  export ZIM_HOME=${ZDOTDIR:-${HOME}}/.zim
+  export ZIM_HOME="${1:-${ZDOTDIR:-$HOME}}/.zim"
+  if [ "${DEV_CONTAINER:-false}" = true ]; then
+    # The full Zim installer may change the login shell. Only fetch its manager.
+    if [ ! -s "$ZIM_HOME/zimfw.zsh" ]; then
+      print_default "Install zim..."
+      run mkdir -p "$ZIM_HOME"
+      download_file https://github.com/zimfw/zimfw/releases/latest/download/zimfw.zsh \
+        "$ZIM_HOME/zimfw.zsh" 644
+    fi
+    return 0
+  fi
+
   # Install zim if it isn't already present
   if [[ ! -d "$ZIM_HOME" ]]; then
     print_default "Install zim..."
@@ -178,29 +193,49 @@ function setup_zim() {
   run zsh "$ZIM_HOME/zimfw.zsh" upgrade
   run zsh "$ZIM_HOME/zimfw.zsh" compile
 
-  set_skip_global_compinit
+  set_skip_global_compinit "${1:-$HOME}"
 }
 
 function set_skip_global_compinit() {
-  ZSHENV="$HOME/.zshenv"
+  local zshenv="$1/.zshenv"
 
-  if [ ! -f "$ZSHENV" ]; then
-    print_default "Creating $ZSHENV"
-    run touch "$ZSHENV"
+  if [ ! -f "$zshenv" ]; then
+    print_default "Creating $zshenv"
+    run touch "$zshenv"
   fi
 
-  if ! grep -q "skip_global_compinit=1" "$ZSHENV"; then
-    run bash -c "printf '\nskip_global_compinit=1\n' >> \"$ZSHENV\""
+  if [ ! -f "$zshenv" ] || ! grep -qF "skip_global_compinit=1" "$zshenv"; then
+    run bash -c 'printf "\nskip_global_compinit=1\n" >> "$1"' bash "$zshenv"
   fi
-  if ! grep -q "autoload -Uz compinit" "$ZSHENV"; then
-    run bash -c "printf '\nautoload -Uz compinit\n' >> \"$ZSHENV\""
+  if [ ! -f "$zshenv" ] || ! grep -qF "autoload -Uz compinit" "$zshenv"; then
+    run bash -c 'printf "\nautoload -Uz compinit\n" >> "$1"' bash "$zshenv"
   fi
-  if ! grep -q "compdef() { : }" "$ZSHENV"; then
-    run bash -c "printf '\ncompdef() { : }\n' >> \"$ZSHENV\""
+  if [ ! -f "$zshenv" ] || ! grep -qF "compdef() { : }" "$zshenv"; then
+    run bash -c 'printf "\ncompdef() { : }\n" >> "$1"' bash "$zshenv"
   fi
 }
 
 function main() {
+  if [ "${DEV_CONTAINER:-false}" = true ]; then
+    if command -v zsh >/dev/null 2>&1; then
+      local zsh_dir="${ZDOTDIR:-$HOME}"
+      # A preview must not execute .zshenv. Capture only the path during setup.
+      if [ "$DRY_RUN" = false ]; then
+        if ! zsh_dir=$(zsh -c 'print -r -- "${ZDOTDIR:-$HOME}" >&3' 3>&1 >/dev/null) ||
+          [ -z "$zsh_dir" ]; then
+          print_error "Could not determine the Zsh configuration directory." >&2
+          return 1
+        fi
+      fi
+      install_zim "$zsh_dir"
+      # Zim reads the linked .zimrc when resolving modules.
+      setup_zsh_links "$zsh_dir"
+      # Zsh reads .zshenv before applying ZDOTDIR set by that file.
+      setup_zim "${ZDOTDIR:-$HOME}"
+    fi
+    return 0
+  fi
+
   setup_ssh_default_config
   install_rsubl
   install_zim

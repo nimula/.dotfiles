@@ -11,19 +11,23 @@ ENV_VARS="
   DEBUG=false
   SKIP_PKG_INSTALL=false
   REMOTE_CONTAINERS=false
+  DEV_CONTAINER=false
 "
 
 function cleanup() {
   trap - SIGINT SIGTERM ERR EXIT
-  if command -v tput >/dev/null 2>&1; then
-    tput cnorm # enable cursor
+  if [ -t 1 ] && command -v tput >/dev/null 2>&1; then
+    tput cnorm 2>/dev/null || true # enable cursor
   fi
   # script cleanup here
 }
 
 function parser_options() {
-  while getopts ":dhsvx" opt; do
+  DEV_CONTAINER=false
+  # Treat the second dash as an option with an argument to keep short groups like -cd.
+  while getopts ":cdhsvx-:" opt; do
     case "$opt" in
+      c) DEV_CONTAINER=true ;;
       d) DRY_RUN=true ;;
       s) SKIP_PKG_INSTALL=true ;;
       v) VERBOSE=true ;;
@@ -32,8 +36,15 @@ function parser_options() {
         print_help
         exit 0
         ;;
-      \?)
-        echo "Unknown option: -$OPTARG" >&2
+      -)
+        case "$OPTARG" in
+          dev-container) DEV_CONTAINER=true ;;
+          help) print_help; exit 0 ;;
+          *) print_error "Unknown option: --$OPTARG" >&2; print_help; exit 1 ;;
+        esac
+        ;;
+      \?|:)
+        print_error "Unknown option: -$OPTARG" >&2
         print_help
         exit 1
         ;;
@@ -59,7 +70,8 @@ function parser_options() {
     DEBUG=true
     set -x
   fi
-  if [ "${REMOTE_CONTAINERS:-false}" = true ]; then
+  # Keep the legacy skip behavior for callers that did not select the new mode.
+  if [ "$DEV_CONTAINER" = false ] && [ "${REMOTE_CONTAINERS:-false}" = true ]; then
     SKIP_PKG_INSTALL=true
     print_info "Skip the packages installation and ssh setup that the remote container doesn't need."
   fi
@@ -78,9 +90,26 @@ function run_with_env() {
 
 function main() {
   print_info "Installing dotfiles for $(uname)..."
-  # Parse options: d = dry-run, v = verbose, s = skip package install,
-  # x = set -x, h = help
   parser_options "$@"
+
+  if [ "$DEV_CONTAINER" = true ]; then
+    if [ "$(uname)" != Linux ]; then
+      print_error "Dev Container mode requires Linux." >&2
+      return 1
+    fi
+    # Both child scripts need to find yq if Linux setup installs it locally.
+    export PATH="$HOME/.local/bin:$PATH"
+    run_with_env "$CURR_DIR/setup-linux.sh"
+    # The agents installer's own dry run still clones skill repositories.
+    if [ "${DRY_RUN:-false}" = true ]; then
+      print_default "Would set up Codex agents and sync skills."
+    else
+      run_with_env "$CURR_DIR/setup-agents.sh"
+    fi
+    run_with_env "$CURR_DIR/setup-common.sh"
+    print_success "Done."
+    return 0
+  fi
 
   run_with_env "$CURR_DIR/setup-linux.sh"
   run_with_env "$CURR_DIR/setup-homebrew.sh"
