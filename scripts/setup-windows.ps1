@@ -442,6 +442,18 @@ function Set-SshConfig {
     Initialize-SshDirectory -Path $directory
   }
 
+  # Move a personal file that differs from the template aside before copying.
+  if ((Test-Path -LiteralPath $personalEnv) -and
+    (Get-FileHash -LiteralPath $personalEnv).Hash -ne (Get-FileHash -LiteralPath $sshContainer).Hash) {
+    $personalBackup = "$personalEnv.backup.$(Get-Date -Format yyyyMMddHHmmss)"
+    Write-WarningMessage "Backing up $personalEnv to $personalBackup"
+    if ($DryRun) {
+      Write-Host "+ move $personalEnv to $personalBackup"
+    } else {
+      Move-Item -LiteralPath $personalEnv -Destination $personalBackup
+    }
+  }
+
   if ($DryRun) {
     Write-Host "+ copy SSH environment config from $sshContainer to $personalEnv"
   } else {
